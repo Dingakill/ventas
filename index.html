@@ -209,11 +209,22 @@ function fechaBonita(s){ const d=new Date(s+'T12:00:00'); return d.toLocaleDateS
 
 /* ---------- carga ---------- */
 /* Enlace /exec de Apps Script: se guarda solo en este celular (no va en el código público) */
+// Enlace /exec de Apps Script fijo: la página abre directo, sin pedir conectar
+const API_FIJA='https://script.google.com/macros/s/AKfycbwZu_kkyD4hQqiklr-Xkstp41oOT_TUCD63vY1of-OUqNKaR9RhZ29RW2Ic6o8Kmq7S/exec';
 const ES_DEMO=/[?&]demo/.test(location.search);
 function leerApi(){
+  if(API_FIJA) return API_FIJA;
+  // 1) el link personal (#api=...) manda; 2) si no, lo guardado en el dispositivo
   const m=location.hash.match(/api=([^&]+)/);
-  if(m){ try{ localStorage.setItem('ventas_api',decodeURIComponent(m[1])); }catch(e){} history.replaceState(null,'',location.pathname+location.search); return decodeURIComponent(m[1]); }
-  try{ return localStorage.getItem('ventas_api')||''; }catch(e){ return ''; }
+  if(m){ const u=decodeURIComponent(m[1]); try{ localStorage.setItem('ventas_api',u); }catch(e){} return u; }
+  let u=''; try{ u=localStorage.getItem('ventas_api')||''; }catch(e){}
+  if(u) ponerEnLink(u);
+  return u;
+}
+// Deja el enlace dentro del link (después de #): así el favorito o el ícono de inicio siempre lo trae
+function ponerEnLink(u){
+  const h='#api='+encodeURIComponent(u);
+  if(location.hash!==h){ try{ history.replaceState(null,'',location.pathname+location.search+h); }catch(e){} }
 }
 function llamarApi(params){
   const base=leerApi();
@@ -232,6 +243,13 @@ function cargar(forzar){
   if(ES_DEMO){ setTimeout(()=>recibir(DEMO()),500); return; }
   llamarApi('api=resumen'+(forzar?'&forzar=1':'')).then(recibir).catch(fallo);
 }
+
+function mostrarLink(){
+  const el=$('#error');
+  el.style.display='block'; el.style.background='var(--oroBg)'; el.style.color='var(--oro)';
+  el.innerHTML='Listo. Ahora <b>agrega esta página a la pantalla de inicio</b> (o a favoritos) desde aquí mismo: el link ya lleva tu conexión y no te la volverá a pedir.';
+  setTimeout(()=>{ el.style.display='none'; el.style.background=''; el.style.color=''; },15000);
+}
 function mostrarConfig(){
   abierta=null;
   const actual=leerApi();
@@ -246,8 +264,10 @@ function mostrarConfig(){
   $('#cfgOk').onclick=()=>{
     const u=$('#cfgUrl').value.trim().replace(/\?.*$/,'');
     if(!/^https:\/\/script\.google\.com\/macros\/(u\/\d+\/)?s\/[^/]+\/exec$/.test(u)){ $('#cfgMsg').textContent='Ese enlace no parece el de la aplicación web (debe terminar en /exec).'; return; }
-    try{ localStorage.setItem('ventas_api',u.replace(/\/u\/\d+\//,'/')); }catch(e){}
-    cerrar(); cargar(true);
+    const limpio=u.replace(/\/u\/\d+\//,'/');
+    try{ localStorage.setItem('ventas_api',limpio); }catch(e){}
+    ponerEnLink(limpio);
+    cerrar(); mostrarLink(); cargar(true);
   };
 }
 function recibir(d){
@@ -421,6 +441,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape') cerrar(); });
 /* ---------- eventos ---------- */
 $('#btnRef').onclick=()=>cargar(true);
 $('#btnCfg').onclick=mostrarConfig;
+if(API_FIJA) $('#btnCfg').style.display='none';
 document.querySelectorAll('#orden button').forEach(b=>b.onclick=()=>{
   orden=b.dataset.o; document.querySelectorAll('#orden button').forEach(x=>x.classList.toggle('on',x===b)); if(D) pintarTiendas(totales());
 });
